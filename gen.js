@@ -100,11 +100,28 @@
   function seedOf(str) { let h = 2166136261; for (const ch of String(str)) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; }
   function rng(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 
+  // 数の選び肢の並び：まちがいを答えの上下に同じ数ずつ作ると、答えがいつも大きさの真ん中になり、中身を読まずに「真ん中」を選べば当たる
+  // （4択で 88%。game-fun の △）。2026-12-24 の問題から、答えの大きさの順（小さい方から何番目）を種ごとにばらけさせる。
+  // これより前の日の問題は変えない。日付の無い種（練習・とことん）は新しい決まりで作る。
+  const BALANCE_FROM = "2026-12-24";
+  const balanceOn = (salt) => { const m = /^(\d{4}-\d{2}-\d{2})/.exec(salt); return !m || m[1] >= BALANCE_FROM; };
+  function balance(p, tag) {
+    if (!p.opts || p.opts.length !== 4 || !p.opts.every((o) => /^n:-?\d+$/.test(o))) return;
+    const R2 = rng(seedOf("rank:" + tag)), want = ri(R2, 0, 3), a = +p.ans.slice(2), v = new Set(p.opts.map((o) => +o.slice(2)));
+    const others = [...v].filter((x) => x !== a), lo = others.filter((x) => x < a).sort((x, y) => y - x), hi = others.filter((x) => x > a).sort((x, y) => x - y);
+    if (lo.length === want) return; // もう希望の順
+    for (let k = 1; k <= 14; k++) { if (a - k > 0 && !v.has(a - k)) lo.push(a - k); if (!v.has(a + k)) hi.push(a + k); }
+    const t = Math.min(want, lo.length), low = lo.slice(0, t), high = hi.slice(0, 3 - t);
+    if (low.length + high.length !== 3) return;
+    p.opts = shuffle(R2, [a, ...low, ...high].map(N));
+  }
+
   // 1問を作る。tag は「種類|種」（例 "add|2026-11-05:0"）。同じ tag ならいつも同じ問題
   function make(tag) {
     const [kind, ...rest] = String(tag).split("|"), k = BY[kind];
     if (!k) return null;
     const p = k.make(rng(seedOf(tag)));
+    if (balanceOn(rest.join("|"))) balance(p, tag);
     return { tag, kind, lv: k.lv, name: k.name, look: k.look, ...p };
   }
 

@@ -98,6 +98,21 @@ function shapePred(items) {
   }
   check("今日の5問（やさしい2・ふつう2・むずかしい1、種類は重ねない）と上級（むずかしい3・今日のむずかしいと別）を3年分作れる", bad.length === 0, bad.slice(0, 5).join(","));
   check("2か月のうちに19種類が全部出る・前の日と同じ組の日が少ない", cover.size === 19 && sameAsPrev < 20, `${cover.size}種類・前の日と同じ ${sameAsPrev}日`);
+  // 数の選び肢：答えが大きさの真ん中ばかりにならない（2026-12-24 から。2026-12-22 game-fun の △：4択 88%）。それより前の日は変えない
+  {
+    const cnt = [0, 0, 0, 0], d1 = Date.parse("2026-12-24"); let n = 0;
+    for (let i = 0; i < 400; i++) {
+      const d = new Date(d1 + i * 864e5).toISOString().slice(0, 10);
+      for (const t of [...G.dailyTags(d), ...G.hardTags(d)]) {
+        const P = G.make(t);
+        if (P.opts.length === 4 && P.opts.every((o) => o.startsWith("n:"))) { const v = P.opts.map((o) => +o.slice(2)).sort((a, b) => a - b); cnt[v.indexOf(+P.ans.slice(2))]++; n++; }
+      }
+    }
+    const mid = (cnt[1] + cnt[2]) / n;
+    check("数の4択：答えが大きさの真ん中なのは半分ほど（でたらめ並み。小さい方から1〜4番目が全部ある）", n > 500 && cnt.every((c) => c / n > 0.15) && Math.abs(mid - 0.5) < 0.12, `真ん中 ${(mid * 100).toFixed(0)}%・${cnt.join("/")}`);
+    const pin = { "add|2026-12-23:d0": "n:21,n:23,n:25,n:24", "mul2|2026-11-05:0": "n:128,n:130,n:126,n:96", "sub|2026-12-23:d3": "n:2,n:15,n:1,n:8" }; // 決まりの前の日の選び肢（並びも同じ）
+    check("2026-12-23 以前の問題の選び肢は変えない（決まりの前の日）", Object.entries(pin).every(([t, o]) => G.make(t).opts.join() === o));
+  }
 }
 
 // ---- 2. ファイルの中身 ----
