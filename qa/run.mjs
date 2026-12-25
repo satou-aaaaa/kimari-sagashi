@@ -85,16 +85,23 @@ function shapePred(items) {
 }
 {
   // 今日の5問・上級の組み方（3年分）
-  const bad = [], cover = new Set(); let sameAsPrev = 0, prev = "";
+  const bad = [], cover = new Set(); let sameAsPrev = 0, prev = "", prevHk = [];
   const d0 = Date.parse("2026-11-05");
   for (let i = 0; i < 365 * 3; i++) {
     const d = new Date(d0 + i * 864e5).toISOString().slice(0, 10), dl = G.dailyTags(d), hl = G.hardTags(d);
     const dk = dl.map((t) => t.split("|")[0]), hk = hl.map((t) => t.split("|")[0]);
     if (dl.length !== 5 || new Set(dk).size !== 5 || dk.map((k) => G.BY[k].lv).join() !== "0,0,1,1,2") bad.push(d + " 今日");
-    if (hl.length !== 3 || new Set(hk).size !== 3 || hk.some((k) => G.BY[k].lv !== 2) || hk.includes(dk[4])) bad.push(d + " 上級");
+    if (hl.length !== 3 || new Set(hk).size !== 3 || (d >= "2026-12-26" ? hk.filter((k) => G.BY[k].lv === 2).length < 2 || hk.some((k) => G.BY[k].lv < 1) : hk.some((k) => G.BY[k].lv !== 2)) || hk.includes(dk[4]) || (d > "2026-12-26" && prevHk.some((k) => hk.includes(k)))) bad.push(d + " 上級");
+    prevHk = hk;
     if (JSON.stringify(dl) !== JSON.stringify(G.dailyTags(d))) bad.push(d + " 同じにならない");
     if (dk.join() === prev) sameAsPrev++; prev = dk.join();
     if (i < 60) [...dk, ...hk].forEach((k) => cover.add(k));
+  }
+  { // 2026-12-26 から上級を回して選ぶ。それより前の日（2026-11-05〜12-25）の5問・上級は直す前のまま
+    const { createHash } = await import("node:crypto"), out = [];
+    for (let i = 0; i < 400; i++) { const d = new Date(Date.parse("2026-11-05") + i * 864e5).toISOString().slice(0, 10); if (d >= "2026-12-26") break; out.push(G.dailyTags(d).join(), G.hardTags(d).join()); }
+    const h = createHash("sha1").update(out.join("\n")).digest("hex");
+    check("2026-12-25 までの日の今日の5問・上級は直す前と同じ（過去の日の問題を変えない）", out.length === 102 && h === "03cca415d7545dac7518e04ddc9c35c28d641e1f", out.length + " " + h);
   }
   check("今日の5問（やさしい2・ふつう2・むずかしい1、種類は重ねない）と上級（むずかしい3・今日のむずかしいと別）を3年分作れる", bad.length === 0, bad.slice(0, 5).join(","));
   check("2か月のうちに19種類が全部出る・前の日と同じ組の日が少ない", cover.size === 19 && sameAsPrev < 20, `${cover.size}種類・前の日と同じ ${sameAsPrev}日`);
